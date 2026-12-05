@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>受付</title>
+  <style>
+    /* 片手（親指）で操作できるように：主ボタンは画面の下に固定し、大きくする。
+       見た目はすべて .app の中に閉じている（デモ画面に埋め込んでも他の画面に影響しない）。
+       色だけで意味を伝えない：選んだ／選んでいない（□と■）・ひとつだけ選ぶ（○と●）・押せる／押せない（塗りと理由の文）・
+       まちがい（太い枠と「！」と文）を、形と文字でも分かるようにする。白黒で表示・印刷しても読めること。
+       文字は端末の標準のゴシック体（Webフォントを読み込まない＝速く開き、外部に問い合わせない）。 */
+    html, body { margin: 0; padding: 0; height: 100%; background: #fbf9f3; }   /* .app の --bg と同じ */
+    .app {
+      /* 色：案A わかば（職員アプリ gas-staff/styles.html の :root と同じ値。役割は docs/ux-2026-12.md 1-1） */
+      --bg: #fbf9f3; --surface: #ffffff; --header: #ecf5e7; --ink: #2a2c28; --sub: #5a5d56;
+      --line: #ddd8cd; --border: #928d84;
+      --brand: #2c853e; --on-brand: #ffffff; --brand-line: #2c853e; --brand-ink: #226630; --brand-soft: #e8f3e6; --brand-hover: #226630;
+      --logo: #2c853e; --live: #226630; --on-live: #ffffff; --accent: #c27e0a; --notice-bg: #fff6e6;
+      --danger: #b3261e; --off-bg: #eceae4; --off-ink: #66645c; --placeholder: #74716a;
+      font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'BIZ UDPGothic', Meiryo, 'Noto Sans JP', sans-serif;
+      background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.6;
+      -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+      box-sizing: border-box; min-height: 100%; max-width: 480px; margin: 0 auto;
+      padding: 0 20px; display: flex; flex-direction: column;
+      /* 折り返しは、ことばのまとまりの切れ目で（Chrome・Android。iPhone の Safari は .ph のまとまりで） */
+      word-break: auto-phrase; text-wrap: pretty; overflow-wrap: break-word;   /* まとまりが枠より長いときだけ、その中で折り返す */
+    }
+    .app * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    .app .top {
+      display: flex; align-items: center; gap: 8px; margin: 0 -20px; padding: 12px 20px;
+      background: var(--header); border-bottom: 1px solid var(--line);
+      color: var(--brand-ink); font-size: 14px; font-weight: 700;
+    }
+    .app .top svg { flex: none; color: var(--logo); }
+    .app .view { flex: 1; display: flex; flex-direction: column; padding-top: 22px; counter-reset: q; }
+    .app .hidden { display: none !important; }
+    .app h1 { font-size: 26px; font-weight: 700; line-height: 1.4; margin: 0 0 6px; }
+    .app .sub { color: var(--sub); font-size: 15px; margin: 0 0 18px; }
+    .app .time { font-size: 20px; font-weight: 700; margin: 6px 0 0; }
+
+    /* 項目：番号つきの見出し（入室の画面）・見出し（登録の画面）。カードで囲まず、余白で区切る */
+    .app .field { margin: 0 0 26px; }
+    .app #vRegister .field { margin-bottom: 32px; }   /* 登録は項目が多いので、項目と項目の間を広くして「ひとまとまり」を見せる */
+    .app .q { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; margin: 0 0 2px; }
+    .app .no {
+      flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--brand-ink); color: var(--brand-ink);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1;
+      counter-increment: q;
+    }
+    .app .no::before { content: counter(q); }
+    .app .help { font-size: 14px; color: var(--sub); margin: 0 0 10px; }
+    .app .lbl { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; margin: 0 0 8px; }
+    .app .opt { font-size: 13px; font-weight: 700; color: var(--sub); border: 1px solid var(--border); border-radius: 0; padding: 0 6px; line-height: 1.6; }
+
+    /* 入力欄 */
+    .app input[type=text], .app input[type=tel], .app input[type=month], .app input[type=number], .app select {
+      width: 100%; min-height: 52px; font-size: 17px; padding: 12px 14px; font-family: inherit; color: var(--ink);
+      border: 2px solid var(--border); border-radius: 0; background: var(--surface); margin: 0;
+    }
+    .app select {
+      -webkit-appearance: none; appearance: none; padding-right: 42px;
+      background: var(--surface) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232a2c28' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>") no-repeat right 12px center / 18px;
+    }
+    .app input::placeholder { color: var(--placeholder); }
+    .app input:focus, .app select:focus, .app button:focus-visible, .app a:focus-visible { outline: 3px solid var(--brand-line); outline-offset: 2px; }
+    .app .is-invalid { border: 3px solid var(--danger) !important; }
+
+    /* ボタン：主ボタン＝若葉の緑の塗り・白い文字。押せないときは薄い灰色の塗り（理由をすぐ上に文で出す） */
+    .app button { font-family: inherit; cursor: pointer; }
+    .app .btn {
+      display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+      min-height: 60px; padding: 14px 16px; border: 2px solid var(--brand); border-radius: 0;
+      background: var(--brand); color: var(--on-brand); font-size: 20px; font-weight: 700; letter-spacing: .04em;
+    }
+    .app .btn:active { background: var(--brand-hover); border-color: var(--brand-hover); }
+    .app .btn:disabled { background: var(--off-bg); border-color: var(--off-bg); color: var(--off-ink); cursor: default; }
+    .app .btn.exit { flex-direction: column; gap: 4px; min-height: 124px; font-size: 28px; border-radius: 0; }
+    .app .btn.exit svg { width: 34px; height: 34px; }
+    .app .btn.ghost { background: var(--surface); color: var(--brand-ink); font-size: 17px; min-height: 52px; letter-spacing: 0; }
+    .app .btn.ghost:active { background: var(--brand-soft); }
+    .app .btn.ghost:disabled { background: var(--surface); border-color: var(--line); color: var(--off-ink); }
+    .app .btn + .btn { margin-top: 10px; }
+    /* 子をだれも選ばずに入室する（忘れ物・相談など）・登録済みの方の入口などの、文字だけのボタン */
+    .app .linkbtn {
+      display: block; width: 100%; margin: 6px 0 0; min-height: 48px; padding: 10px; border: none; background: none;
+      color: var(--brand-ink); font-size: 16px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px;
+    }
+    .app .linkbtn:disabled { color: var(--off-ink); }
+    .app a.small { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand-ink); font-size: 15px; font-weight: 700; text-underline-offset: 3px; }   /* 文字のリンクも、指で押せる高さ（44px）に */
+    .app .links { text-align: center; margin: 14px 0 0; }
+
+    /* 画面の下の操作欄（入室・退室の画面は下に固定。長い登録の画面は最後に置く） */
+    .app .foot {
+      margin: auto -20px 0; position: sticky; bottom: 0; z-index: 2;
+      padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
+      background: var(--bg); border-top: 1px solid var(--line);
+    }
+    .app .foot.static { position: static; border-top: none; margin-top: 4px; padding-top: 4px; }
+    .app .hint { text-align: center; font-size: 15px; font-weight: 700; margin: 0 0 10px; }
+    .app .hint:empty { display: none; }
+    /* まちがい・通信の失敗・選び直しのお願い：太い枠と「！」の印と文で出す */
+    .app .msg {
+      display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 10px 12px;
+      border: 2px solid var(--danger); border-radius: 0; background: var(--surface);
+      font-size: 15px; font-weight: 700; text-align: left;
+    }
+    .app .msg:empty { display: none; }
+    .app .err-text { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; color: var(--danger); font-size: 15px; font-weight: 700; }
+    /* まちがいのある項目：左に太い線（白黒でも、画面を動かしながら場所が分かる）。中身の位置は動かさない */
+    .app .field.has-error { margin-left: -14px; padding-left: 10px; border-left: 4px solid var(--danger); }
+    .app .msg::before, .app .err-text::before {
+      content: '!'; flex: none; width: 22px; height: 22px; border-radius: 50%; margin-top: 1px;
+      background: var(--danger); color: #fff; font-size: 15px; font-weight: 700; line-height: 22px; text-align: center;
+    }
+
+    /* 入室：来た子・来た大人を選ぶボタン（いくつでも選べる。□＝選んでいない、緑の■に✓＝選んだ。枠も太くなる） */
+    .app .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .app .chip {
+      display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px;
+      border: 2px solid var(--border); border-radius: 0; background: var(--surface); color: var(--ink);
+      font-size: 18px; font-weight: 700; line-height: 1.35; text-align: left; overflow-wrap: anywhere;
+    }
+    .app .chip::before {
+      content: ''; flex: none; width: 24px; height: 24px; border: 2px solid var(--border); border-radius: 0;
+      background: var(--surface) no-repeat center / 18px;
+    }
+    .app .chip.on { border: 3px solid var(--brand-line); padding: 9px 13px; background: var(--brand-soft); }
+    .app .chip.on::before {
+      border-color: var(--brand-line); background-color: var(--brand-line);
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'/></svg>");
+    }
+    /* 登録：ひとつだけ選ぶボタン（○＝選んでいない、●＝選んだ） */
+    .app .seg { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+    .app .seg button {
+      display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 10px;
+      border: 2px solid var(--border); border-radius: 0; background: var(--surface); color: var(--ink);
+      font-size: 16px; font-weight: 700; text-align: left; line-height: 1.3;
+    }
+    .app .seg button::before { content: ''; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); background: var(--surface); }
+    .app .seg button.on { border: 3px solid var(--brand-line); padding: 7px 9px; background: var(--brand-soft); }
+    .app .seg button.on::before { border-color: var(--brand-line); background: radial-gradient(circle, var(--brand-line) 0 5px, var(--surface) 5.5px); }
+
+    /* 登録フォーム：お子さま1人ぶんの欄 */
+    .app .kid-row { border: 1px solid var(--line); border-radius: 0; padding: 12px; margin-bottom: 10px; background: var(--surface); }
+    /* 「生まれ年月」の見出しは欄の上に（横に並べると、細いスマホで年月の欄がせまくなる） */
+    .app .kid-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
+    .app .kid-sub > span { flex: 0 0 100%; font-size: 14px; font-weight: 700; color: var(--sub); }
+    .app .kid-sub input[type=month] { flex: 1; min-width: 0; }
+    .app .kid-del {
+      flex: none; min-height: 48px; padding: 0 14px; border: 2px solid var(--border); border-radius: 0;
+      background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 700;
+    }
+    .app .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* お知らせ（お子さまの登録がない・確かめてほしいこと）：山吹の太い左線・ごくうすい山吹の面と「i」の印 */
+    .app .info {
+      display: flex; gap: 10px; align-items: flex-start; margin: 0 0 22px; padding: 12px 14px;
+      border: 0; border-left: 6px solid var(--accent); border-radius: 0;
+      background: var(--notice-bg); font-size: 15px; font-weight: 700; text-align: left;
+    }
+    .app .info::before {
+      content: 'i'; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ink); margin-top: 1px;
+      font: 700 14px/18px Georgia, 'Times New Roman', serif; text-align: center;
+    }
+
+    /* 状態の表示 */
+    .app .center { text-align: center; }
+    .app .mark {
+      margin: 32px auto 18px; width: 84px; height: 84px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; background: var(--brand); color: var(--on-brand);
+    }
+    .app .mark svg { width: 46px; height: 46px; }
+    .app .mark.line { background: var(--surface); color: var(--ink); border: 3px solid var(--ink); }
+    .app .state-tag {
+      display: inline-flex; align-items: center; gap: 8px; margin: 34px 0 14px; padding: 6px 18px;
+      border-radius: 0; background: var(--live); color: var(--on-live); font-size: 16px; font-weight: 700;
+    }
+    .app .state-tag::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--on-live); }
+    /* 入室中：入室した時刻を大きく、あいさつは控えめに。中身は上下のまん中に置き、退室のボタンは下に固定 */
+    .app .time-big { margin: 0 0 10px; font-size: 18px; font-weight: 700; }
+    .app .time-big b { font-size: 44px; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: .02em; margin-right: 2px; }
+    .app h1.soft { font-size: 20px; color: var(--sub); }
+    .app #vIn > :first-child, .app #vDone > :first-child { margin-top: auto; }
+    .app #vIn .state-tag { margin-top: 0; }
+    .app .spin { width: 36px; height: 36px; border: 4px solid var(--line); border-top-color: var(--brand-line); border-radius: 50%; margin: 80px auto 16px; animation: liffspin .8s linear infinite; }
+    @keyframes liffspin { to { transform: rotate(360deg); } }
+    .app #okSub { white-space: pre-line; color: var(--ink); font-size: 16px; }
+    /* 完了の画面：中身を上下のまん中に、「自動で閉じます」はいちばん下に */
+    .app #vOk .mark { margin-top: auto; }
+    .app #okClose { margin: auto 0 24px; padding-top: 24px; font-size: 14px; }
+    /* 入室・退室・再入室の完了（glance）：子どもを抱っこしていても、ちらっと見ただけで分かるように。
+       印と見出しを大きく、時刻は小さく、文は短く（退室は1行。入室・再入室は、帰りも QR を読んでもらう一言を緑の帯で。秒数は変えない） */
+    .app #vOk.glance .mark { width: 112px; height: 112px; margin-bottom: 20px; }
+    .app #vOk.glance .mark svg { width: 62px; height: 62px; }
+    .app #vOk.glance h1 { font-size: 34px; line-height: 1.3; margin: 0 0 4px; }
+    .app .ok-time { margin: 0; font-size: 20px; font-weight: 700; color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .app #vOk.glance #okSub { margin: 20px 0 0; font-size: 20px; font-weight: 700; }
+    /* 帰りも QR を読んでもらう一言（入室・再入室の完了と、メニューから開いた入室中の画面）：緑の帯に白い太字。
+       強さはここまで（赤・「注意」の印・点滅は使わない。強く言いすぎると、させられている感じになるため）。
+       押すボタンと見分けられるように、帯は画面の端から端まで・左に QR の印・文は左そろえ（ボタンは左右に余白があり、文はまん中） */
+    .app .remind {
+      display: flex; align-items: center; gap: 14px; margin: 28px -20px 0; padding: 16px 20px;
+      background: var(--brand); color: var(--on-brand); font-size: 20px; font-weight: 700; line-height: 1.45; text-align: left;
+    }
+    .app .remind svg { flex: none; width: 32px; height: 32px; }
+    .app #codeInput { font-size: 32px; text-align: center; letter-spacing: 8px; min-height: 68px; }
+
+    /* 来場予定（?mode=plan。公式LINEのメニューの「これから行きます」）：きく画面・お知らせ済み・入室中。
+       中身は上下のまん中に、ボタンは下に固定（入室中の画面と同じ組み方）。入力の欄はなく、ボタンだけ */
+    .app .mid { margin-top: auto; }
+    .app #vPlanAsk .mid { margin-bottom: auto; }   /* 左そろえで、上から3分の1ほどの高さ（下の余白を上の倍に） */
+    .app .date-line { margin: 0 0 8px; font-size: 15px; font-weight: 700; color: var(--sub); }
+    .app #vPlanAsk h1 { margin-bottom: 12px; }
+    .app #vPlanAsk .sub { margin: 0; }
+    .app #vPlanSent .mark { margin-top: 0; }
+    .app #vPlanSent h1 { font-size: 24px; margin: 0 0 6px; }
+    .app #vPlanSent h1 b { font-variant-numeric: tabular-nums; }
+    .app #vPlanSent .sub { margin: 0; }
+    .app .linkbtn.quiet { color: var(--sub); }   /* めったに使わない取り消し：緑にしない（職員アプリの「受付を取り消す」と同じ） */
+    .app #btnPlanCancel { margin-top: 16px; border-top: 1px solid var(--line); }   /* 「閉じる」と離して、線で分ける（押しまちがえない） */
+    .app #vPlanIn .state-tag { margin-top: 0; }
+    .app .close-note { margin: 0; color: var(--sub); font-size: 15px; text-align: center; }
+    .app .ph { display: inline-block; }   /* ことばのまとまり。折り返すときは、このまとまりの切れ目で折り返す */
+    /* できたことの一言（登録ができた・予定を取り消した）：上の帯のすぐ下に、うすい帯と ✓ の印。
+       登録ができた＝うすい若葉、取り消した＝うすい灰色（取り消しは緑にしない） */
+    .app .done-note {
+      display: flex; align-items: center; gap: 8px; margin: -22px -20px 0; padding: 10px 20px;
+      background: var(--brand-soft); border-bottom: 1px solid var(--line); color: var(--brand-ink); font-size: 15px; font-weight: 700;
+    }
+    .app .done-note.neutral { background: var(--off-bg); color: var(--ink); }
+    .app .done-note svg { flex: none; }
+  </style>
+</head>
+<body>
+  <div class="app" id="app" lang="ja">
+    <div class="top">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21C8 15 12 8 20 6c-1 8-3 13-8 15z"/><path d="M12 21c1-5 3-8 6-11"/><path d="M12 21c-1-4-3-6-6-7"/></svg>
+      <span id="facility">受付</span>
+    </div>
+
+    <div id="vLoading" class="view center">
+      <div class="spin"></div>
+      <p class="sub">読み込み中です…</p>
+    </div>
+
+    <!-- 1回目の読み取り：きょう来た人をタップして入室（登録済みの人は名前などの入力なし） -->
+    <div id="vEnter" class="view hidden">
+      <h1>入室の受付</h1>
+      <p class="sub">来た人を選んで「入室する」を押してください。</p>
+      <div class="field" id="kidCard">
+        <h2 class="q"><span class="no" aria-hidden="true"></span>きょう来たお子さま</h2>
+        <p class="help">来たお子さまを、すべて選んでください</p>
+        <div class="chips" id="kidChips"></div>
+      </div>
+      <div class="info hidden" id="noKidNote">お子さまの登録がないため、大人だけで受け付けます。お子さまの登録は職員にお声がけください。</div>
+      <div class="field" id="adultCard">
+        <h2 class="q"><span class="no" aria-hidden="true"></span>きょう来た大人</h2>
+        <p class="help">ご自身も含めて、すべて選んでください</p>
+        <div class="chips" id="adultChips"></div>
+      </div>
+      <div class="foot">
+        <p class="hint" id="enterHint"></p>
+        <button class="btn" id="btnEnter" type="button">入室する</button>
+        <button class="linkbtn hidden" id="btnNoKids" type="button">子どもなしで入室する（忘れ物・相談など）</button>
+        <div class="msg" id="msgEnter" role="alert"></div>
+      </div>
+    </div>
+
+    <!-- 2回目の読み取り：ボタン1つで退室。緑の帯（帰りも QR を）は出さない：大きな「退室する」が、そのまま帰りの操作の案内になる
+         （帯を足すと、緑の大きな面が2つ並んで押しつけがましくなる） -->
+    <div id="vIn" class="view hidden center">
+      <div><span class="state-tag">入室中</span></div>
+      <p class="time-big" id="inInfo"></p>
+      <h1 class="soft">ゆっくりお過ごしください</h1>
+      <div class="foot">
+        <p class="hint">お帰りのときに、下のボタンを押してください</p>
+        <button class="btn exit" id="btnExit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><polyline points="9 16 4 12 9 8"/><line x1="4" y1="12" x2="15" y2="12"/></svg>退室する</button>
+        <div class="msg" id="msgExit" role="alert"></div>
+      </div>
+    </div>
+
+    <!-- 退室済み -->
+    <div id="vDone" class="view hidden center">
+      <div class="mark line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <h1>きょうは退室済みです</h1>
+      <p class="time" id="doneInfo"></p>
+      <div class="foot">
+        <p class="hint">もう一度来たときだけ押してください</p>
+        <button class="btn ghost" id="btnReenter" type="button">もう一度入室する</button>
+        <div class="msg" id="msgDone" role="alert"></div>
+      </div>
+    </div>
+
+    <!-- はじめての方：利用登録（送信した瞬間にこのLINEとひも付く） -->
+    <div id="vRegister" class="view hidden">
+      <h1>はじめての方の登録</h1>
+      <p class="sub">かんたんな登録をお願いします。次からは、来た人を選ぶだけで受付できます。</p>
+      <!-- 並び：名前 → ふりがな → 続柄 → 住んでいる市町村 → お子さま → LINEでのご案内 → 出身（任意）。
+           電話番号・親の年代は聞かない（紙の登録用紙だけに残す） -->
+      <div class="field">
+        <label class="lbl" for="regName">お名前（保護者の方）</label>
+        <input type="text" id="regName" placeholder="例：山田 はな" maxlength="40" autocomplete="name">
+      </div>
+      <div class="field">
+        <label class="lbl" for="regKana">ふりがな</label>
+        <input type="text" id="regKana" placeholder="例：やまだ はな" maxlength="40">
+      </div>
+      <div class="field">
+        <div class="lbl">お子さまとのご関係</div>
+        <div class="seg" id="regRelation"></div>
+      </div>
+      <div class="field">
+        <label class="lbl" for="regDistrict">お住まいの市町村</label>
+        <select id="regDistrict"></select>
+      </div>
+      <div class="field">
+        <div class="lbl">お子さまのお名前と生まれ年月</div>
+        <div id="regKids"></div>
+        <button type="button" class="btn ghost" id="btnAddKid">＋ お子さまを追加</button>
+      </div>
+      <div class="field">
+        <div class="lbl">LINEでご案内をお送りしてもよいですか</div>
+        <p class="help">イベントのお知らせなど。選ばなくても登録できます</p>
+        <div class="seg" id="regLineConsent"></div>
+      </div>
+      <div class="field">
+        <div class="lbl">ご両親の出身の都道府県<span class="opt">任意</span></div>
+        <p class="help" id="originNote">任意です。同郷の親同士の交流や、センター運営の統計にのみ使います</p>
+        <div class="pair">
+          <div><label class="lbl" for="regMotherPref">母</label><select id="regMotherPref"></select></div>
+          <div><label class="lbl" for="regFatherPref">父</label><select id="regFatherPref"></select></div>
+        </div>
+      </div>
+      <div class="foot static">
+        <button class="btn" id="btnReg" type="button">登録する</button>
+        <div class="msg" id="msgReg" role="alert"></div>
+        <p class="links"><a class="small" href="#" id="lnkCode">以前に職員の窓口で登録がお済みの方はこちら</a></p>
+      </div>
+    </div>
+
+    <!-- 登録できた直後：施設にいる人はそのまま入室へ／事前登録の人はここで終わり -->
+    <div id="vRegistered" class="view hidden center">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <h1>登録ができました</h1>
+      <p class="sub">いま施設にいらっしゃる方は、このまま入室の受付に進めます。</p>
+      <div class="foot">
+        <button class="btn" id="btnGoEnter" type="button">このまま入室する</button>
+        <button class="btn ghost" id="btnRegOnly" type="button">きょうは登録だけにする</button>
+      </div>
+    </div>
+
+    <!-- 予備：職員登録済みの方を6桁コードでひも付け -->
+    <div id="vCode" class="view hidden">
+      <h1>登録済みの方</h1>
+      <p class="sub">職員から受け取った<b>6桁の番号</b>を入れてください。</p>
+      <div class="field">
+        <label class="lbl" for="codeInput">6桁の番号</label>
+        <input type="tel" id="codeInput" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      </div>
+      <div class="foot">
+        <button class="btn" id="btnCode" type="button">この番号で受付する</button>
+        <div class="msg" id="msgCode" role="alert"></div>
+        <p class="links"><a class="small" href="#" id="lnkBack">登録の画面にもどる</a></p>
+      </div>
+    </div>
+
+    <!-- 完了 -->
+    <div id="vOk" class="view hidden center">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <h1 id="okTitle"></h1>
+      <p class="ok-time hidden" id="okTime"></p>
+      <p class="remind hidden" id="okRemind"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></g><g fill="currentColor"><rect x="5.5" y="5.5" width="2" height="2"/><rect x="16.5" y="5.5" width="2" height="2"/><rect x="5.5" y="16.5" width="2" height="2"/><rect x="13" y="13" width="3" height="3"/><rect x="18" y="13" width="3" height="3"/><rect x="15.5" y="15.5" width="3" height="3"/><rect x="13" y="18" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/></g></svg><span id="okRemindText"></span></p>
+      <p class="sub" id="okSub"></p>
+      <div class="info hidden" id="okNotice"></div>
+      <p class="sub" id="okClose">この画面は閉じて大丈夫です。</p>
+    </div>
+
+    <!-- 来場予定（?mode=plan。公式LINEのメニューの「これから行きます」）：きょう行くことを、職員に前もって知らせる。
+         予約ではない。入力の欄はなく、ボタンだけ。お知らせしたあとも自動では閉じない -->
+    <div id="vPlanAsk" class="view hidden">
+      <p class="done-note hidden" id="planNote" role="status"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg><span id="planNoteText"></span></p>
+      <div class="mid">
+        <p class="date-line" id="planDate"></p>
+        <h1><span class="ph">今日、</span><span class="ph">遊びに行きますか？</span></h1>
+        <p class="sub">スタッフに事前にお知らせします<br>（予約ではありません）</p>
+      </div>
+      <div class="foot">
+        <button class="btn" id="btnPlan" type="button">これから行きますと伝える</button>
+        <div class="msg" id="msgPlan" role="alert"></div>
+      </div>
+    </div>
+
+    <!-- 来場予定：お知らせ済み（伝えた時刻。閉じる・予定を取り消す） -->
+    <div id="vPlanSent" class="view hidden center">
+      <div class="mid">
+        <div class="mark line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <h1 id="planTime"></h1>
+        <p class="sub">お気をつけてお越しください</p>
+      </div>
+      <div class="foot">
+        <button class="btn" id="btnPlanClose" type="button">閉じる</button>
+        <p class="close-note hidden" id="planCloseNote">この画面は閉じて大丈夫です。</p>
+        <button class="linkbtn quiet" id="btnPlanCancel" type="button">予定を取り消す</button>
+        <div class="msg" id="msgPlanSent" role="alert"></div>
+      </div>
+    </div>
+
+    <!-- 来場予定：いま入室中（もう来ているので、お知らせのボタンは出さない。「お知らせは要らない」という文も出さない：
+         入室中の印と時刻で分かる。施設にいるあいだに開く画面なので、帰りも QR を、の緑の帯を出す） -->
+    <div id="vPlanIn" class="view hidden center">
+      <div class="mid">
+        <div><span class="state-tag">入室中</span></div>
+        <p class="time-big" id="planInInfo"></p>
+        <p class="remind"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></g><g fill="currentColor"><rect x="5.5" y="5.5" width="2" height="2"/><rect x="16.5" y="5.5" width="2" height="2"/><rect x="5.5" y="16.5" width="2" height="2"/><rect x="13" y="13" width="3" height="3"/><rect x="18" y="13" width="3" height="3"/><rect x="15.5" y="15.5" width="3" height="3"/><rect x="13" y="18" width="3" height="3"/><rect x="18" y="18" width="3" height="3"/></g></svg><span><span class="ph">お帰りのときは、</span><span class="ph">施設の</span><span class="ph">QRコードを</span><span class="ph">読み取ってください</span></span></p>
+      </div>
+      <div class="foot">
+        <button class="btn" id="btnPlanInClose" type="button">閉じる</button>
+        <p class="close-note hidden" id="planInCloseNote">この画面は閉じて大丈夫です。</p>
+      </div>
+    </div>
+
+    <div id="vNG" class="view hidden center">
+      <div class="mark line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="6" x2="12" y2="14"/><line x1="12" y1="18.5" x2="12" y2="18.6"/></svg></div>
+      <h1>受付できませんでした</h1>
+      <p class="sub" id="ngText">お手数ですが、受付で職員にお声がけください。</p>
+      <div class="foot">
+        <button class="btn" id="btnNgClose" type="button">閉じる</button>
+        <p class="close-note hidden" id="ngCloseNote">この画面は閉じて大丈夫です。</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script>
+  // 受付画面の本体。CFG=サーバーから渡す設定、ROOT=画面の要素を探す場所（本番は document）、
+  // liff=LINEのSDK、fetchFn=通信関数。デモ画面では ROOT・liff・fetchFn を差し替えて同じコードを動かす。
+  function startLiffApp(CFG, ROOT, liff, fetchFn) {
+    var L = CFG.lists || {};
+    var VIEWS = ['vLoading', 'vEnter', 'vIn', 'vDone', 'vRegister', 'vRegistered', 'vCode', 'vOk', 'vNG', 'vPlanAsk', 'vPlanSent', 'vPlanIn'];
+    var ROLES = L.adultRoles || [];          // 一緒に来た大人の選択肢 [{label, value}]（settings.adult_roles）
+    var MAX_KIDS = L.maxChildren || 10;      // 登録できるお子さまの人数（サーバーと同じ決まり）
+    // S = いまの状態。kids=選んだ子の id、adults=選んだ大人の値
+    var S = { children: [], opts: {}, inTime: '', outTime: '', kids: [], adults: [], sending: false, screen: '' };   // sending＝入室を送っている途中、screen＝この画面に出している世帯の印
+    var segState = {};
+    var justRegisteredRelation = '';         // 登録した直後だけ、そのとき選んだ続柄から大人を選んでおく
+
+    function $(id) { return ROOT.getElementById(id); }
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+    function show(id) {
+      VIEWS.forEach(function (v) { $(v).classList.toggle('hidden', v !== id); });
+      try { (CFG.scroller || window).scrollTo(0, 0); } catch (e) { /* 何もしない */ }
+    }
+    var NG_DEFAULT = $('ngText').textContent;
+    function fail(text) {
+      setPhrases($('ngText'), text || NG_DEFAULT);
+      paintClose('btnNgClose', 'ngCloseNote');
+      show('vNG');
+    }
+    // 文を「、」「。」のあとで区切り、まとまりごとに .ph で包んで入れる（iPhone の Safari など auto-phrase が効かない
+    // ところでも、「くだ/さい」のように語の途中で折り返さない）。まとまりは1つの span に入れる（.msg は横並びの箱なので、
+    // まとまりを直接入れると横に並んでしまう）。空なら何も入れない（.msg:empty で枠を隠す）
+    function setPhrases(node, text) {
+      node.textContent = '';
+      // 配列なら、そのまとまりのまま（細かく切りたい決まった文）。文字列なら「、」「。」のあとで切る
+      var parts = Array.isArray(text) ? text : String(text || '').replace(/([、。])/g, '$1\u0000').split('\u0000');
+      parts = parts.filter(function (t) { return !!t; });
+      if (!parts.length) return;
+      var wrap = el('span');
+      parts.forEach(function (t) { wrap.appendChild(el('span', 'ph', t)); });
+      node.appendChild(wrap);
+    }
+    function hhmm(t) {   // '09:58' → '9:58'
+      return String(t || '').replace(/^0/, '');
+    }
+
+    // 世帯の印（screen）：世帯の情報を返す応答にサーバーが入れる印を覚えて、次の操作で送り返す。
+    // サーバーは、いまのLINEの世帯の印と違う・無い書く操作（入室・退室・再入室・予定）を断る
+    // （付け替える前に開いた画面（別の端末の画面も）からの操作を、付け替えた先の世帯に書かないため）
+    function post(action, data) {
+      var idToken = liff.getIDToken();
+      if (!idToken) return Promise.reject(new Error('token'));
+      var payload = { idToken: idToken, action: action };
+      if (S.screen) payload.screen = S.screen;   // この画面に出している世帯の印を送り返す
+      Object.keys(data || {}).forEach(function (k) { payload[k] = data[k]; });
+      return fetchFn(CFG.postUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify(payload),
+        redirect: 'follow'
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && typeof d.screen === 'string') S.screen = d.screen;   // 世帯の情報を返した応答の印を覚える
+        return d;
+      });
+    }
+    var NET_ERR = '通信に失敗しました。電波の良い場所で、もう一度お試しください。';
+
+    // サーバーが返した状態に合わせて画面を出す
+    function route(d) {
+      if (!d || !d.ok) { fail(d && d.message); return; }
+      if (d.state === 'unregistered') { initRegisterForm(); show('vRegister'); return; }
+      S.children = d.children || [];
+      S.opts = d.opts || {};
+      S.inTime = d.inTime || '';
+      S.outTime = d.outTime || '';
+      if (CFG.mode === 'plan') { routePlan(d); return; }   // 来場予定の画面（入室・退室の画面は出さない）
+      if (d.state === 'out') { renderEnter(); show('vEnter'); return; }
+      if (d.state === 'in') { renderIn(); show('vIn'); return; }
+      renderDone();
+      show('vDone');
+    }
+
+    // big を渡したとき（入室・退室・再入室）は、ちらっと見て分かる形（glance）にする。big は時刻（空ならなし）。
+    // remind は緑の帯で出す一言（入室・再入室の「帰りも QR を」。ことばのまとまりの配列）
+    var REMIND_QR = ['お帰りのときも、', 'QRコードを', '読み取ってください'];
+    function showOk(title, sub, notice, big, remind) {
+      $('vOk').classList.toggle('glance', big !== undefined);
+      $('okTitle').textContent = title;
+      $('okTime').textContent = big || '';
+      $('okTime').classList.toggle('hidden', !big);
+      $('okRemind').classList.toggle('hidden', !remind);
+      setPhrases($('okRemindText'), remind || '');
+      $('okSub').textContent = sub || '';
+      $('okSub').classList.toggle('hidden', !sub);
+      var n = $('okNotice');
+      n.classList.toggle('hidden', !notice);
+      n.textContent = notice || '';
+      // 注意書きが無ければ、数秒後にLINEの画面を自動で閉じる（閉じる操作の1タップを省く）。
+      // 閉じられるのは LINE の中で開いたときだけなので、そのときだけ「自動で閉じます」と出す
+      var autoClose = false;
+      try { autoClose = !notice && !!(liff.isInClient && liff.isInClient()); } catch (e) { /* 閉じない */ }
+      $('okClose').textContent = autoClose ? '自動で閉じます' : 'この画面は閉じて大丈夫です。';
+      show('vOk');
+      if (!notice) {
+        setTimeout(function () {
+          try { if (liff.isInClient && liff.isInClient()) liff.closeWindow(); } catch (e) { /* 何もしない */ }
+        }, 3200);
+      }
+    }
+
+    // ---------- 入室（きょう来た子と一緒に来た大人を選ぶ） ----------
+    // 前回選んだ大人は、このスマホの中（localStorage）にだけ覚える。サーバーからは続柄を受け取らない。
+    // 使えない環境（プライベートモードなど）では覚えないだけで、受付はそのままできる
+    function adultsKey() {
+      var who = '';
+      try { who = (liff.getDecodedIDToken && (liff.getDecodedIDToken() || {}).sub) || ''; } catch (e) { /* 何もしない */ }
+      return 'churaKarte.adults' + (who ? '.' + who : '');
+    }
+    function rememberedAdults() {
+      try {
+        var list = JSON.parse(window.localStorage.getItem(adultsKey()) || '[]');
+        if (!Array.isArray(list)) return [];
+        return ROLES.map(function (r) { return r.value; }).filter(function (v) { return list.indexOf(v) >= 0; });
+      } catch (e) { return []; }
+    }
+    function rememberAdults(values) {
+      try { window.localStorage.setItem(adultsKey(), JSON.stringify(values)); } catch (e) { /* 覚えられなくても受付はできる */ }
+    }
+    // 続柄と同じ値の選択肢（無ければ最後の「その他」）。職員アプリの受付と同じ決まり
+    function roleForRelation(relation) {
+      if (!relation || !ROLES.length) return '';
+      for (var i = 0; i < ROLES.length; i++) {
+        if (ROLES[i].value === relation) return ROLES[i].value;
+      }
+      return ROLES[ROLES.length - 1].value;
+    }
+
+    // 複数選べるボタンの並び（□＝選んでいない／■＝選んだ。形は CSS）。selected（配列）をその場で書き換え、
+    // 選び直すたびに updateEnter() を呼ぶ
+    function chipRow(wrap, options, selected) {
+      wrap.innerHTML = '';
+      options.forEach(function (o) {
+        var b = el('button', 'chip', o.label);
+        b.type = 'button';
+        function paint() {
+          var on = selected.indexOf(o.value) >= 0;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        b.onclick = function () {
+          if (S.sending) return;     // 送信中は選び直さない（送った内容と画面の選択がずれないように）
+          var i = selected.indexOf(o.value);
+          if (i >= 0) selected.splice(i, 1); else selected.push(o.value);
+          paint();
+          updateEnter();
+        };
+        paint();
+        wrap.appendChild(b);
+      });
+    }
+
+    function renderEnter() {
+      S.sending = false;
+      $('msgEnter').textContent = '';
+      // 来た子：1人だけなら最初から選んだ状態。2人以上は、きょう来た子を選んでもらう
+      S.kids = S.children.length === 1 ? [S.children[0].id] : [];
+      // 一緒に来た大人：登録した直後はそのとき選んだ続柄、ふだんは前回選んだ大人
+      var first = roleForRelation(justRegisteredRelation);
+      S.adults = first ? [first] : rememberedAdults();
+      // お子さまが登録されていない世帯は、子の欄の代わりに「大人だけで受け付けます」の案内を出す
+      // （見出しの番号は、出ている欄だけで 1, 2… と数える）
+      $('kidCard').classList.toggle('hidden', !S.children.length);
+      $('noKidNote').classList.toggle('hidden', !!S.children.length);
+      chipRow($('kidChips'), S.children.map(function (c) { return { label: c.label, value: c.id }; }), S.kids);
+      chipRow($('adultChips'), ROLES, S.adults);
+      updateEnter();
+    }
+
+    // 入室ボタンの文言と有効・無効。押せないときは、何を選べば押せるかをボタンのすぐ上に出す。
+    //   お子さま1人の世帯：最初から選んだ状態。外すと「大人だけで入室する」に変わる（外したことに気づけるように）
+    //   お子さま2人以上の世帯：だれも選んでいないうちは押せない（選び忘れのまま「大人だけ」で記録しないため）。
+    //     子を連れずに来たとき（忘れ物・相談など）は、下の「子どもなしで入室する」から入室する
+    //   一緒に来た大人は1つ以上必要（まだ操作していないうちから、まちがいのような印は出さない）
+    function updateEnter() {
+      var noAdult = !S.adults.length;
+      var noKid = S.children.length > 0 && !S.kids.length;
+      var needKid = noKid && S.children.length > 1;
+      var btn = $('btnEnter');
+      btn.disabled = S.sending || noAdult || needKid;
+      btn.textContent = (noKid && !needKid && !noAdult) ? '大人だけで入室する' : '入室する';
+      $('btnNoKids').classList.toggle('hidden', !needKid);
+      $('btnNoKids').disabled = S.sending || noAdult;
+      $('adultCard').classList.toggle('need', noAdult);
+      $('enterHint').textContent = (needKid && noAdult) ? '来たお子さまと大人を選んでください'
+        : needKid ? '来たお子さまを選んでください'
+        : noAdult ? '来た大人を選んでください' : '';
+    }
+
+    // noKids=true は「子どもなしで入室する」から（お子さま2人以上の世帯で、だれも連れていないとき）
+    function submitEnter(noKids) {
+      if (S.sending) return;         // 二度押し
+      var btn = $('btnEnter');
+      var msg = $('msgEnter');
+      msg.textContent = '';
+      if (!S.adults.length) { msg.textContent = '来た大人を選んでください。'; return; }
+      var kids = noKids === true ? [] : S.kids.slice();
+      if (noKids !== true && S.children.length > 1 && !kids.length) { msg.textContent = '来たお子さまを選んでください。'; return; }
+      S.sending = true;
+      btn.disabled = true;
+      $('btnNoKids').disabled = true;
+      var adults = S.adults.slice();
+      function again() { S.sending = false; updateEnter(); }
+      // 画面に出していたお子さま（サーバーが、開いたあとで登録が変わっていないかを確かめる）
+      var shown = S.children.map(function (c) { return c.id; });
+      post('enter', { child_ids: kids, adult_roles: adults, shown: shown }).then(function (d) {
+        S.sending = false;
+        if (d && d.ok && d.state === 'in') {
+          rememberAdults(adults);
+          justRegisteredRelation = '';
+          showOk('入室しました', '', '', hhmm(d.inTime), REMIND_QR);
+          return;
+        }
+        if (d && !d.ok && d.code === 'bad_input') { again(); setPhrases(msg, d.message); return; }
+        route(d);
+        // お子さまの登録を仕上げた直後・画面を開いたあとでお子さまが変わったときなど、来た子を選び直してもらう案内
+        // （入室はまだ記録されていない。「別来館」の設定で退室後に入り直すときは、来た人を選ぶ画面に戻す）
+        if (d && d.ok && d.notice) {
+          if (d.state === 'done') { renderEnter(); show('vEnter'); }
+          $('msgEnter').textContent = d.notice;
+        }
+      }).catch(function () {
+        again();
+        setPhrases(msg, NET_ERR);
+      });
+    }
+
+    // ---------- 退室 ----------
+    function renderIn() {
+      $('msgExit').textContent = '';
+      $('btnExit').disabled = false;
+      // 入室した時刻をいちばん大きく（「いつ入ったか」がこの画面でいちばん大事な情報）
+      var info = $('inInfo');
+      info.textContent = '';
+      if (S.inTime) {
+        info.appendChild(el('b', null, hhmm(S.inTime)));
+        info.appendChild(document.createTextNode(' に入室しました'));
+      }
+    }
+    function submitExit() {
+      var btn = $('btnExit');
+      btn.disabled = true;
+      post('exit', {}).then(function (d) {
+        if (d && d.ok && d.state === 'done') {
+          showOk('退室しました', 'またお待ちしています', '', hhmm(d.inTime) + ' 〜 ' + hhmm(d.outTime));
+          return;
+        }
+        route(d);
+      }).catch(function () {
+        btn.disabled = false;
+        setPhrases($('msgExit'), NET_ERR);
+      });
+    }
+
+    // ---------- 退室済み（もう一度入室） ----------
+    function renderDone() {
+      $('msgDone').textContent = '';
+      $('btnReenter').disabled = false;
+      $('doneInfo').textContent = (S.inTime ? hhmm(S.inTime) + ' 〜 ' : '') + (S.outTime ? hhmm(S.outTime) : '');
+    }
+    function submitReenter() {
+      // 設定が「別来館」のときは、来た人の選択からやり直して新しい来館として記録する
+      if (S.opts.reentry === 'new') { renderEnter(); show('vEnter'); return; }
+      var btn = $('btnReenter');
+      btn.disabled = true;
+      post('reenter', {}).then(function (d) {
+        if (d && d.ok && d.state === 'in') {
+          showOk('再入室しました', '', '', '', REMIND_QR);
+          return;
+        }
+        route(d);
+      }).catch(function () {
+        btn.disabled = false;
+        setPhrases($('msgDone'), NET_ERR);
+      });
+    }
+
+    // ---------- 来場予定（?mode=plan。公式LINEのメニューの「これから行きます」） ----------
+    // 開いたときは status に withPlan を付けて呼び、入室中／お知らせ済み（plan.time）／まだ（plan が null）で画面を分ける。
+    // 予約ではなく、職員に前もって知らせるだけ。入力の欄はなく、ボタンだけ。お知らせしたあとも自動では閉じない
+    var planNote = null;   // 次に出す「きく画面」の上に一度だけ出す一言 { text, neutral }（登録ができた・予定を取り消した）
+    function routePlan(d) {
+      // 予定を含まない応答（登録・6桁の番号のひも付けのあと）なら、予定を聞き直す
+      if (d.plan === undefined) { loadPlan(); return; }
+      var note = planNote;
+      planNote = null;
+      if (d.state === 'in') { renderPlanIn(); show('vPlanIn'); return; }
+      if (d.plan && d.plan.time) { renderPlanSent(d.plan.time); show('vPlanSent'); return; }
+      renderPlanAsk(note);
+      show('vPlanAsk');
+    }
+    function loadPlan() {
+      show('vLoading');
+      post('status', { withPlan: true }).then(function (d) {
+        if (d && d.ok && d.plan === undefined) d.plan = null;   // 予定を返さないサーバーでも、聞き直しをくり返さない
+        route(d);
+      }).catch(function () { fail(NET_ERR); });
+    }
+    function todayJa() {   // 例「12月3日（木）」（この端末の日付）
+      var d = new Date();
+      return (d.getMonth() + 1) + '月' + d.getDate() + '日（' + '日月火水木金土'.charAt(d.getDay()) + '）';
+    }
+    // 「閉じる」は LINE の中で開いたときだけ出す（外のブラウザでは閉じられないので、閉じてよいことを文で出す）
+    function canClose() {
+      try { return !!(liff.isInClient && liff.isInClient()); } catch (e) { return false; }
+    }
+    function paintClose(btnId, noteId) {
+      var c = canClose();
+      $(btnId).classList.toggle('hidden', !c);
+      $(noteId).classList.toggle('hidden', c);
+    }
+    function closeApp() {
+      try { if (canClose()) liff.closeWindow(); } catch (e) { /* 何もしない */ }
+    }
+    function renderPlanAsk(note) {
+      S.sending = false;
+      $('msgPlan').textContent = '';
+      $('btnPlan').disabled = false;
+      $('planNote').classList.toggle('hidden', !note);
+      $('planNote').classList.toggle('neutral', !!(note && note.neutral));
+      $('planNoteText').textContent = note ? note.text : '';
+      $('planDate').textContent = todayJa();
+    }
+    function renderPlanSent(time) {
+      S.sending = false;
+      $('msgPlanSent').textContent = '';
+      $('btnPlanCancel').disabled = false;
+      // 「9:20 にお知らせ済み」を見出しに（知りたいのは「伝わったか」なので、時刻だけを大きくはしない）
+      var t = $('planTime');
+      t.textContent = '';
+      t.appendChild(el('b', null, hhmm(time)));
+      t.appendChild(document.createTextNode(' にお知らせ済み'));
+      paintClose('btnPlanClose', 'planCloseNote');
+    }
+    function renderPlanIn() {
+      var info = $('planInInfo');
+      info.textContent = '';
+      if (S.inTime) {
+        info.appendChild(el('b', null, hhmm(S.inTime)));
+        info.appendChild(document.createTextNode(' に入室しました'));
+      }
+      paintClose('btnPlanInClose', 'planInCloseNote');
+    }
+    // cancel=false は「これから行きますと伝える」、true は「予定を取り消す」。
+    // うまくいかなかったとき（画面が古い・ご登録の情報が変わった など）は、この画面のままボタンの下に理由を出す
+    function submitPlan(cancel) {
+      if (S.sending) return;   // 二度押し
+      var btn = $(cancel ? 'btnPlanCancel' : 'btnPlan');
+      var msg = $(cancel ? 'msgPlanSent' : 'msgPlan');
+      msg.textContent = '';
+      S.sending = true;
+      btn.disabled = true;
+      post(cancel ? 'plan_cancel' : 'plan', {}).then(function (d) {
+        S.sending = false;
+        btn.disabled = false;
+        if (!d || !d.ok) { setPhrases(msg, (d && d.message) || '画面を開き直して、もう一度お試しください。'); return; }
+        if (cancel && d.state !== 'unregistered') planNote = { text: '予定を取り消しました', neutral: true };
+        route(d);
+      }).catch(function () {
+        S.sending = false;
+        btn.disabled = false;
+        setPhrases(msg, NET_ERR);
+      });
+    }
+
+    // ---------- 利用登録 ----------
+    // ひとつだけ選ぶボタンの並び（○＝選んでいない／●＝選んだ。形は CSS）
+    function buildSeg(id, items, initial) {
+      var wrap = $(id);
+      wrap.innerHTML = '';
+      segState[id] = initial || '';
+      items.forEach(function (item) {
+        var b = el('button', item === segState[id] ? 'on' : null, item);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', item === segState[id] ? 'true' : 'false');
+        b.onclick = function () {
+          segState[id] = item;
+          Array.prototype.forEach.call(wrap.children, function (x) { x.className = ''; x.setAttribute('aria-pressed', 'false'); });
+          b.className = 'on';
+          b.setAttribute('aria-pressed', 'true');
+        };
+        wrap.appendChild(b);
+      });
+    }
+    function buildSelect(id, items, placeholder) {
+      var sel = $(id);
+      sel.innerHTML = '';
+      var o0 = document.createElement('option');
+      o0.value = '';
+      o0.textContent = placeholder;
+      sel.appendChild(o0);
+      items.forEach(function (item) {
+        var o = document.createElement('option');
+        o.value = item;
+        o.textContent = item;
+        sel.appendChild(o);
+      });
+    }
+    // 生まれ年月の入力で、未来の月を選べないようにする（サーバーでも確かめる）
+    function thisMonth() {
+      var d = new Date();
+      return d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1);
+    }
+    // お子さま1人ぶんの欄：1行目に名前、2行目に「生まれ年月」と削除
+    function addKidRow() {
+      var wrap = $('regKids');
+      if (wrap.children.length >= MAX_KIDS) return;
+      var row = el('div', 'kid-row');
+      var name = document.createElement('input');
+      name.type = 'text';
+      name.placeholder = 'おなまえ（例：はな）';
+      name.maxLength = 20;
+      name.setAttribute('aria-label', 'お子さまのおなまえ');
+      var sub = el('div', 'kid-sub');
+      var ymLabel = el('span', null, '生まれ年月');
+      var ym = document.createElement('input');
+      ym.type = 'month';
+      ym.max = thisMonth();
+      ym.setAttribute('aria-label', 'お子さまの生まれ年月');
+      var del = el('button', 'kid-del', '削除');
+      del.type = 'button';
+      del.onclick = function () { wrap.removeChild(row); paintAddKid(); };
+      row.appendChild(name);
+      sub.appendChild(ymLabel);
+      sub.appendChild(ym);
+      sub.appendChild(del);
+      row.appendChild(sub);
+      wrap.appendChild(row);
+      paintAddKid();
+    }
+    // 上限の人数まで行を足したら「＋ お子さまを追加」を押せなくする
+    function paintAddKid() {
+      $('btnAddKid').disabled = $('regKids').children.length >= MAX_KIDS;
+    }
+    var registerReady = false;
+    function initRegisterForm() {
+      if (registerReady) return;
+      registerReady = true;
+      buildSeg('regRelation', L.relations || [], (L.relations || [])[0] || '');
+      // 住んでいる市町村：センター所在地が先頭（最初から選んだ状態）。一覧から選ぶだけで自由記入はなし
+      var districts = L.districtOptions || [];
+      buildSelect('regDistrict', districts, '選んでください');
+      var home = L.homeTown || '';
+      if (districts.indexOf(home) >= 0) $('regDistrict').value = home;
+      buildSelect('regMotherPref', L.prefectures || [], '（未回答）');
+      buildSelect('regFatherPref', L.prefectures || [], '（未回答）');
+      if (L.originNote) $('originNote').textContent = L.originNote;
+      // LINEでのご案内：設定の最後の値（未確認）は「選ばなかったとき」の値なので、ボタンには出さない
+      // （選ばずに登録すると、サーバーがいままでどおり最後の値で記録する）
+      var consent = L.lineConsentOptions || [];
+      buildSeg('regLineConsent', consent.length > 1 ? consent.slice(0, -1) : consent, '');
+      addKidRow();
+    }
+    // 入力のまちがいを、その欄のすぐ上（見出しの下）に出し、項目の左に太い線を引く（直し始めたら消す）。
+    // 欄の下に出すと、スマホのキーボードで隠れることがあるため
+    function clearRegErrors() {
+      Array.prototype.forEach.call(ROOT.querySelectorAll('#vRegister .err-text'), function (x) { x.parentNode.removeChild(x); });
+      Array.prototype.forEach.call(ROOT.querySelectorAll('#vRegister .is-invalid'), function (x) { x.classList.remove('is-invalid'); });
+      Array.prototype.forEach.call(ROOT.querySelectorAll('#vRegister .has-error'), function (x) { x.classList.remove('has-error'); });
+    }
+    function regError(node, text) {
+      var note = el('p', 'err-text', text);
+      var at = node.closest('.kid-row') || node;
+      at.parentNode.insertBefore(note, at);
+      var field = node.closest('.field');
+      if (field) field.classList.add('has-error');
+      node.classList.add('is-invalid');
+      function clear() {
+        node.classList.remove('is-invalid');
+        if (note.parentNode) note.parentNode.removeChild(note);
+        if (field && !field.querySelector('.err-text')) field.classList.remove('has-error');
+      }
+      node.addEventListener('input', clear, { once: true });
+      node.addEventListener('change', clear, { once: true });
+      if (node.tagName === 'DIV') node.addEventListener('click', clear, { once: true });
+    }
+    function submitRegister() {
+      var btn = $('btnReg');
+      var msg = $('msgReg');
+      msg.textContent = '';
+      clearRegErrors();
+      var name = $('regName').value.trim();
+      var kana = $('regKana').value.trim();
+      var errs = [];   // [欄, 文言]。まちがいはまとめて全部の欄に出す
+      if (!name) errs.push([$('regName'), 'お名前を入力してください。']);
+      if (!kana) errs.push([$('regKana'), 'ふりがなを入力してください。']);
+      if (!segState.regRelation) errs.push([$('regRelation'), 'お子さまとのご関係を選んでください。']);
+      var district = $('regDistrict').value;
+      if (!district) errs.push([$('regDistrict'), 'お住まいの市町村を選んでください。']);
+      var kids = [];
+      Array.prototype.forEach.call(ROOT.querySelectorAll('#regKids .kid-row'), function (row) {
+        var nEl = row.querySelector('input[type=text]');
+        var yEl = row.querySelector('input[type=month]');
+        var n = nEl.value.trim();
+        var ym = yEl.value;
+        if (!n && !ym) return;
+        if (!n) errs.push([nEl, 'お子さまのお名前を入力してください。']);
+        else if (!ym) errs.push([yEl, 'お子さまの生まれ年月を選んでください。']);
+        else if (ym > thisMonth()) errs.push([yEl, 'お子さまの生まれ年月を選び直してください。']);
+        kids.push({ name: n, birth_ym: ym });
+      });
+      if (errs.length) {
+        errs.forEach(function (e) { regError(e[0], e[1]); });
+        msg.textContent = errs.length === 1 ? errs[0][1] : '入力が足りない欄が ' + errs.length + ' か所あります。「！」の印の欄を直してください。';
+        try { errs[0][0].scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* 何もしない */ }
+        return;
+      }
+      btn.disabled = true;
+      post('register', {
+        name: name,
+        kana: kana,
+        relation: segState.regRelation || '',
+        district: district,
+        mother_pref: $('regMotherPref').value,
+        father_pref: $('regFatherPref').value,
+        line_contact_consent: segState.regLineConsent || '',
+        children: kids
+      }).then(function (d) {
+        btn.disabled = false;
+        if (!d || !d.ok) {
+          setPhrases(msg, (d && d.message) || 'うまく登録できませんでした。職員にお声がけください。');
+          return;
+        }
+        S.children = d.children || [];
+        S.opts = d.opts || {};
+        if (!d.registered || d.state !== 'out') { route(d); return; }   // すでに登録済みだった場合など
+        justRegisteredRelation = segState.regRelation || '';            // このあと入室するとき、大人を最初から選んでおく
+        if (CFG.mode === 'pre') {
+          // 事前登録（LINEの予約案内などから開いた場合）：登録だけで終わり
+          showOk('登録ができました', '来所のときは、施設のQRコードを読み取ってください。来た人を選ぶだけで受付できます。', '');
+          return;
+        }
+        if (CFG.mode === 'plan') {
+          // 来場予定の画面から来た人：入室には進まず、予定の画面へ（予定を聞き直す）
+          planNote = { text: '登録ができました' };
+          loadPlan();
+          return;
+        }
+        show('vRegistered');
+      }).catch(function () {
+        btn.disabled = false;
+        setPhrases(msg, NET_ERR);
+      });
+    }
+
+    // ---------- 職員登録済みの方（6桁コード） ----------
+    function submitCode() {
+      var btn = $('btnCode');
+      var msg = $('msgCode');
+      msg.textContent = '';
+      var code = $('codeInput').value.trim();
+      if (!/^\d{6}$/.test(code)) { msg.textContent = '6桁の番号を入力してください。'; return; }
+      btn.disabled = true;
+      post('link', { linkCode: code }).then(function (d) {
+        btn.disabled = false;
+        if (d && !d.ok && d.code === 'bad_code') { setPhrases(msg, d.message); return; }
+        route(d);
+      }).catch(function () {
+        btn.disabled = false;
+        setPhrases(msg, NET_ERR);
+      });
+    }
+
+    // ---------- ボタンの割り当てと起動 ----------
+    $('btnEnter').onclick = function () { submitEnter(false); };
+    $('btnNoKids').onclick = function () { submitEnter(true); };
+    $('btnExit').onclick = submitExit;
+    $('btnReenter').onclick = submitReenter;
+    $('btnReg').onclick = submitRegister;
+    $('btnAddKid').onclick = addKidRow;
+    $('btnCode').onclick = submitCode;
+    $('btnGoEnter').onclick = function () { renderEnter(); show('vEnter'); };
+    $('btnRegOnly').onclick = function () {
+      showOk('登録ができました', '次に来たときは、QRコードを読み取って来た人を選ぶだけで受付できます。', '');
+    };
+    $('lnkCode').onclick = function (e) { e.preventDefault(); show('vCode'); };
+    $('lnkBack').onclick = function (e) { e.preventDefault(); show('vRegister'); };
+    $('btnPlan').onclick = function () { submitPlan(false); };
+    $('btnPlanCancel').onclick = function () { submitPlan(true); };
+    $('btnPlanClose').onclick = closeApp;
+    $('btnPlanInClose').onclick = closeApp;
+    $('btnNgClose').onclick = closeApp;
+    if (L.facilityName) $('facility').textContent = L.facilityName;
+
+    if (!CFG.liffId) { fail('準備中です。職員にお声がけください。'); return; }
+    liff.init({ liffId: CFG.liffId })
+      .then(function () {
+        if (!liff.isLoggedIn()) { liff.login(); return; }
+        return post('status', CFG.mode === 'plan' ? { withPlan: true } : {}).then(route);   // 来場予定の画面だけ、きょうの予定も聞く
+      })
+      .catch(function () { fail('うまく開けませんでした。もう一度お試しください。'); });
+  }
+    // @@STATIC-BOOT@@（scripts/build_liff_page.js が足した、静的なページ版の起動）
+  (function () {
+    var API = "https://script.google.com/macros/s/AKfycbxh2MPa5dLWp8eZLmCj3Zc4nxcpwvmaRi82y6SnU7TDUHgCT29xtYg6Qli5J0789L7pWw/exec";
+    function showNg(text) {
+      var views = document.querySelectorAll('#app .view');
+      for (var i = 0; i < views.length; i++) views[i].classList.toggle('hidden', views[i].id !== 'vNG');
+      var node = document.getElementById('ngText');
+      node.textContent = '';
+      var wrap = document.createElement('span');
+      String(text).replace(/([、。])/g, '$1\u0000').split('\u0000').forEach(function (t) {
+        if (!t) return;
+        var s = document.createElement('span');
+        s.className = 'ph';
+        s.textContent = t;
+        wrap.appendChild(s);
+      });
+      node.appendChild(wrap);
+      document.getElementById('btnNgClose').classList.add('hidden');
+      document.getElementById('ngCloseNote').classList.remove('hidden');
+    }
+    // ページの URL の続きのうち、入口を見分ける mode と liff.state だけを渡す（URL そのものは書き換えない）
+    var url = API + '?format=json';
+    try {
+      var here = new URLSearchParams(location.search);
+      ['mode', 'liff.state'].forEach(function (k) {
+        if (here.has(k)) url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(here.get(k));
+      });
+    } catch (e) { /* 入口は分からないまま、ふだんの受付として開く */ }
+    fetch(url, { redirect: 'follow' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('config ' + r.status);
+        return r.json();
+      })
+      .then(function (cfg) {
+        if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error('config');
+        startLiffApp(cfg, document, window.liff, function (u, o) { return fetch(u, o); });
+      })
+      .catch(function () { showNg('うまく開けませんでした。もう一度お試しください。'); });
+  })();
+  </script>
+</body>
+</html>
