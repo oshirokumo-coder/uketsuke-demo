@@ -479,10 +479,45 @@
       return String(t || '').replace(/^0/, '');
     }
 
+    // LINE の外（パソコン・スマホのブラウザ）で開いたときのログインのし直し。LINE のログイン（IDトークン。60分で切れる）は
+    // ブラウザが覚えていて、開き直しても新しくならない（LINE の中は開くたびに新しい）。切れたトークンを送ると、サーバーは
+    // 「LINEを開き直して」を返し、開き直しても同じになる（帰りの QR は1時間以上あとが多い。2026-12-12 の通しのテストで分かった）。
+    // そこで、送る前にトークンが切れている・5分以内に切れるとき（post の最初）と、サーバーがトークンを断ったとき（code: token）は、
+    // 覚えているログインを消して（liff.logout）、施設の QR と同じ LIFF の URL（入口の mode は付けたまま）を開き直す＝LINE の
+    // ログインからやり直す。端末の時計がずれていてもくり返さないように、ログインし直すのは2分に1回まで（この画面のタブの
+    // sessionStorage に時刻を覚える。覚えられないときは、ログインし直さずに、これまでどおり送る・文を出す）
+    var RELOGIN_KEY = 'chura_liff_relogin_at';
+    var RELOGIN_GAP = 2 * 60 * 1000;
+    var TOKEN_MARGIN = 5 * 60 * 1000;
+    function tokenStale() {
+      try {
+        var d = liff.getDecodedIDToken && liff.getDecodedIDToken();
+        var exp = Number(d && d.exp);
+        return exp > 0 && exp * 1000 <= Date.now() + TOKEN_MARGIN;
+      } catch (e) { return false; }
+    }
+    function relogin() {
+      if (canClose()) return false;   // LINE の中で開いた（開くたびに新しいトークン）
+      if (typeof liff.logout !== 'function') return false;
+      try {
+        var store = window.sessionStorage;
+        var now = Date.now();
+        var last = Number(store.getItem(RELOGIN_KEY) || 0);
+        if (last && Math.abs(now - last) < RELOGIN_GAP) return false;   // さっきログインし直したばかり（くり返さない）
+        store.setItem(RELOGIN_KEY, String(now));
+        if (store.getItem(RELOGIN_KEY) !== String(now)) return false;
+        liff.logout();
+        window.location.replace('https://liff.line.me/' + encodeURIComponent(CFG.liffId) + (CFG.mode ? '?mode=' + encodeURIComponent(CFG.mode) : ''));
+        return true;
+      } catch (e) { return false; }
+    }
+    var NEVER = function () { return new Promise(function () {}); };   // ログインし直して画面が移るあいだ、何もしない
+
     // 世帯の印（screen）：世帯の情報を返す応答にサーバーが入れる印を覚えて、次の操作で送り返す。
     // サーバーは、いまのLINEの世帯の印と違う・無い書く操作（入室・退室・再入室・予定）を断る
     // （付け替える前に開いた画面（別の端末の画面も）からの操作を、付け替えた先の世帯に書かないため）
     function post(action, data) {
+      if (tokenStale() && relogin()) return NEVER();   // ログインが切れた・まもなく切れる（LINE の外）：送らずにログインし直す
       var idToken = liff.getIDToken();
       if (!idToken) return Promise.reject(new Error('token'));
       var payload = { idToken: idToken, action: action };
@@ -495,6 +530,9 @@
         redirect: 'follow'
       }).then(function (r) { return r.json(); }).then(function (d) {
         if (d && typeof d.screen === 'string') S.screen = d.screen;   // 世帯の情報を返した応答の印を覚える
+        // サーバーがトークンを断った（LINE の外で、端末の時計が遅れていて切れたのに気づかなかったなど。サーバーは本人確認の前に
+        // 何も書かない）：ログインし直す（LINE の中・2分以内にし直したばかりなら、これまでどおり文を出す）
+        if (d && d.ok === false && d.code === 'token' && relogin()) return NEVER();
         return d;
       });
     }
